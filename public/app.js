@@ -6,7 +6,7 @@
   const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   const TYPE_LABEL = { mon: 'صيام الاثنين', thu: 'صيام الخميس', white: 'من الأيام البيض' };
   const DHIKR = [
-    { id: 'quran', icon: '📖', label: 'جزء كامل من القرآن', target: 1, counter: false },
+    { id: 'quran', icon: '📖', label: 'ورد من القرآن (ما تيسّر لك)', target: 1, counter: false },
     { id: 'salawat', icon: 'ﷺ', label: '100 صلاة على النبي', target: 100, counter: true, phrase: 'اللهم صلِّ وسلِّم على نبينا محمد' },
     { id: 'istighfar', icon: '🤲', label: '100 استغفار', target: 100, counter: true, phrase: 'أستغفر الله' },
     { id: 'hamd', icon: '🌿', label: '100 الحمد لله', target: 100, counter: true, phrase: 'الحمد لله' },
