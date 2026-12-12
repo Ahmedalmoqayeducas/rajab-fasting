@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f5b4d">
+  <title>صيام رجب</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="صيام رجب">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="moon" aria-hidden="true">🌙</span>
+      <div>
+        <h1>صيام رجب</h1>
+        <p>الاثنين والخميس والأيام البيض</p>
+      </div>
+    </div>
+    <button class="icon-btn" data-act="settings" aria-label="الإعدادات">⚙️</button>
+  </header>
+
+  <main id="app">
+    <section id="hero" class="card hero" aria-live="polite"></section>
+    <div id="banners"></div>
+    <section id="wird" class="card"></section>
+    <section id="journey" class="card"></section>
+    <section id="chart" class="card"></section>
+    <p class="foot">لا حسابات ولا أسماء. التصويت مجهول بالكامل، وما صمتَه محفوظ على جهازك أنت فقط.</p>
+  </main>
+
+  <div id="sheet" class="overlay" hidden>
+    <div class="sheet" id="sheetBody" role="dialog" aria-modal="true"></div>
+  </div>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

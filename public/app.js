@@ -1,0 +1,595 @@
+'use strict';
+(() => {
+  // ---------------------------------------------------------------- constants
+  const LS_KEY = 'rajab.v1';
+  const LS_STATS = 'rajab.stats';
+  const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  const TYPE_LABEL = { mon: 'صيام الاثنين', thu: 'صيام الخميس', white: 'من الأيام البيض' };
+  const DHIKR = [
+    { id: 'quran', icon: '📖', label: 'جزء كامل من القرآن', target: 1, counter: false },
+    { id: 'salawat', icon: 'ﷺ', label: '100 صلاة على النبي', target: 100, counter: true, phrase: 'اللهم صلِّ وسلِّم على نبينا محمد' },
+    { id: 'istighfar', icon: '🤲', label: '100 استغفار', target: 100, counter: true, phrase: 'أستغفر الله' },
+    { id: 'hamd', icon: '🌿', label: '100 الحمد لله', target: 100, counter: true, phrase: 'الحمد لله' },
+    { id: 'hawqala', icon: '💎', label: '100 لا حول ولا قوة إلا بالله', target: 100, counter: true, phrase: 'لا حول ولا قوة إلا بالله' },
+  ];
+  const CITIES = [
+    ['القدس', 31.77, 35.21], ['غزة', 31.50, 34.47], ['رام الله', 31.90, 35.20], ['نابلس', 32.22, 35.25], ['الخليل', 31.53, 35.10],
+    ['عمّان', 31.95, 35.93], ['إربد', 32.56, 35.85], ['الزرقاء', 32.07, 36.09], ['العقبة', 29.53, 35.01],
+    ['بيروت', 33.89, 35.50], ['دمشق', 33.51, 36.28], ['حلب', 36.20, 37.13], ['بغداد', 33.32, 44.37],
+    ['القاهرة', 30.04, 31.24], ['الإسكندرية', 31.20, 29.92], ['الخرطوم', 15.50, 32.56],
+    ['مكة المكرمة', 21.39, 39.86], ['المدينة المنورة', 24.47, 39.61], ['الرياض', 24.71, 46.68], ['جدة', 21.49, 39.19], ['الدمام', 26.42, 50.09],
+    ['الكويت', 29.38, 47.98], ['الدوحة', 25.29, 51.53], ['المنامة', 26.23, 50.59], ['دبي', 25.20, 55.27], ['أبوظبي', 24.45, 54.38], ['مسقط', 23.59, 58.38], ['صنعاء', 15.37, 44.19],
+    ['طرابلس (ليبيا)', 32.89, 13.19], ['تونس', 36.81, 10.18], ['الجزائر', 36.75, 3.06], ['الرباط', 34.02, -6.84], ['الدار البيضاء', 33.57, -7.59],
+    ['إسطنبول', 41.01, 28.98], ['لندن', 51.51, -0.13], ['باريس', 48.86, 2.35], ['برلين', 52.52, 13.40], ['نيويورك', 40.71, -74.01],
+  ];
+  const DEFAULT_PREFS = { eve: true, suhoor: true, iftar: true, ask: true, quran: true, adhkar: true, quranTime: '20:00', adhkarTime: '08:00' };
+  const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })();
+
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const pushOK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+  const $ = (s, r = document) => r.querySelector(s);
+
+  // ---------------------------------------------------------------- state
+  function uid() {
+    const a = new Uint8Array(20);
+    crypto.getRandomValues(a);
+    return Array.from(a, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 32);
+  }
+  const fresh = () => ({
+    deviceId: uid(), history: {}, wird: {}, pending: {}, onboarded: false, notif: false,
+    loc: null, method: 'mwl', offset: 0, prefs: { ...DEFAULT_PREFS },
+  });
+  let S;
+  try {
+    const saved = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    S = saved ? { ...fresh(), ...saved } : fresh();
+  } catch { S = fresh(); }
+  S.prefs = { ...DEFAULT_PREFS, ...(S.prefs || {}) };
+  const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch { /* private mode */ } };
+  save();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+  let stats = {};
+  try { stats = JSON.parse(localStorage.getItem(LS_STATS) || '{}'); } catch { stats = {}; }
+  let DAYS = [];
+
+  // ---------------------------------------------------------------- date helpers
+  const pad = (n) => String(n).padStart(2, '0');
+  const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  function addDays(s, n) {
+    const [y, m, d] = s.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+  }
+  function weekday(s) { const [y, m, d] = s.split('-').map(Number); return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; }
+  const ddmm = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
+  function diffDays(a, b) { // b - a
+    const f = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+    return Math.round((f(b) - f(a)) / 86400000);
+  }
+  const effDays = () => DAYS.map((d) => ({ ...d, id: d.date, local: addDays(d.date, S.offset || 0) }));
+
+  // ---------------------------------------------------------------- network
+  async function api(path, body) {
+    const res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+    if (!res.ok) { const e = new Error('http ' + res.status); e.status = res.status; throw e; }
+    return res.json();
+  }
+
+  async function loadStats() {
+    try {
+      const r = await api('/api/stats');
+      stats = r.counts || {};
+      localStorage.setItem(LS_STATS, JSON.stringify(stats));
+    } catch { /* offline: keep the cached numbers */ }
+    renderCounts();
+  }
+
+  async function flushVotes() {
+    for (const [id, st] of Object.entries(S.pending)) {
+      try {
+        const r = await api('/api/vote', { deviceId: S.deviceId, day: id, status: st });
+        if (S.pending[id] === st) delete S.pending[id];
+        if (typeof r.count === 'number') stats[id] = r.count;
+      } catch (e) {
+        if (e.status === 400) delete S.pending[id]; else break; // keep for later when offline
+      }
+    }
+    save();
+    renderCounts();
+  }
+
+  function vote(id, st) {
+    S.history[id] = st;
+    S.pending[id] = st;
+    save();
+    render();
+    flushVotes();
+  }
+
+  // ---------------------------------------------------------------- push
+  const b64 = (s) => {
+    const p = '='.repeat((4 - (s.length % 4)) % 4);
+    const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  };
+  const r2 = (n) => Math.round(n * 100) / 100; // ~1 km precision is enough and more private
+
+  async function getSub(create) {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub && create) {
+      const { vapidPublicKey } = await api('/api/config');
+      const opts = { userVisibleOnly: true, applicationServerKey: b64(vapidPublicKey) };
+      try { sub = await reg.pushManager.subscribe(opts); }
+      catch (e) { // stale subscription from another key
+        const old = await reg.pushManager.getSubscription();
+        if (old) await old.unsubscribe();
+        sub = await reg.pushManager.subscribe(opts);
+      }
+    }
+    return sub;
+  }
+
+  async function syncDevice() {
+    if (!S.notif || !S.loc || !pushOK) return;
+    try {
+      const sub = await getSub(false);
+      if (!sub) return;
+      await api('/api/device', {
+        deviceId: S.deviceId, subscription: sub.toJSON(),
+        lat: r2(S.loc.lat), lon: r2(S.loc.lon), tz: TZ,
+        method: S.method, offset: S.offset, prefs: S.prefs,
+      });
+    } catch { /* will retry on next open */ }
+  }
+  let syncTimer;
+  const scheduleSync = () => { clearTimeout(syncTimer); syncTimer = setTimeout(syncDevice, 700); };
+
+  async function enableNotifications() {
+    if (!pushOK) throw new Error('unsupported');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error('denied');
+    await getSub(true);
+    S.notif = true;
+    save();
+    await syncDevice();
+  }
+
+  async function disableNotifications() {
+    try {
+      const sub = await getSub(false);
+      if (sub) await sub.unsubscribe();
+      await api('/api/device', { deviceId: S.deviceId, subscription: null });
+    } catch { /* ignore */ }
+    S.notif = false;
+    save();
+  }
+
+  // ---------------------------------------------------------------- rendering
+  function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+  function renderHero() {
+    const t = todayStr();
+    const eff = effDays();
+    const today = eff.find((d) => d.local === t);
+    const next = eff.find((d) => d.local > t);
+    const last = eff[eff.length - 1];
+    let h = '';
+    if (today) {
+      const ans = S.history[today.id];
+      h += `<div class="hero-top"><span class="pill">${TYPE_LABEL[today.type]}</span><span>${weekday(t)} ${today.hijri}</span></div>`;
+      if (!ans) {
+        h += `<h2>هل صمت اليوم؟</h2>
+          <div class="answers">
+            <button class="ans yes" data-act="vote" data-day="${today.id}" data-st="fast">نعم، صمت ✅</button>
+            <button class="ans no" data-act="vote" data-day="${today.id}" data-st="no">لا</button>
+            <button class="ans ex" data-act="vote" data-day="${today.id}" data-st="excuse">كان لدي عذر قوي<small>مرض، حادث…</small></button>
+          </div>`;
+      } else {
+        const msg = { fast: 'تقبّل الله صيامك 🤍', no: 'لا بأس، الله يعينك على القادم 🤍', excuse: 'شفاك الله وعافاك، والله يعلم عذرك 🤍' }[ans];
+        h += `<h2>${msg}</h2><button class="link" data-act="openDay" data-id="${today.id}">تغيير إجابتي</button>`;
+      }
+      h += `<div class="count"><b id="heroCount" data-day="${today.id}">${countText(today.id)}</b><span>صائم معك اليوم</span></div>`;
+    } else if (next) {
+      const n = diffDays(t, next.local);
+      const when = n === 1 ? 'غدًا' : n === 2 ? 'بعد يومين' : `بعد ${n} أيام`;
+      h += `<div class="hero-top"><span class="pill">الصيام القادم</span><span>${TYPE_LABEL[next.type]}</span></div>
+        <h2>${weekday(next.local)} ${next.hijri}</h2>
+        <p class="sub">${when} — ${ddmm(next.local)}</p>`;
+    } else {
+      h += `<div class="hero-top"><span class="pill">ملخص رجب</span></div>
+        <h2>انتهت أيام الصيام المقترحة</h2><p class="sub">تقبّل الله منك، شاهد ملخصك بالأسفل.</p>`;
+    }
+    $('#hero').innerHTML = h;
+
+    // yesterday still unanswered?
+    const y = eff.find((d) => d.local === addDays(t, -1));
+    let b = '';
+    if (y && !S.history[y.id]) {
+      b += `<div class="banner"><p>أمس (${weekday(y.local)} ${y.hijri}) كان يوم صيام. هل صمت؟</p>
+        <div class="mini">
+          <button class="chipbtn" data-act="vote" data-day="${y.id}" data-st="fast">صمت</button>
+          <button class="chipbtn" data-act="vote" data-day="${y.id}" data-st="no">لا</button>
+          <button class="chipbtn" data-act="vote" data-day="${y.id}" data-st="excuse">عذر</button>
+        </div></div>`;
+    }
+    if (!S.notif && last && t <= last.local) {
+      b += `<div class="banner soft"><p>🔔 فعّل التذكيرات ليصلك تنبيه السحور والإفطار والأوراد.</p>
+        <button class="chipbtn solid" data-act="onboard" data-step="3">تفعيل</button></div>`;
+    }
+    $('#banners').innerHTML = b;
+  }
+
+  const countText = (id) => (stats[id] === undefined ? '…' : String(stats[id]));
+
+  function renderCounts() {
+    const hc = $('#heroCount');
+    if (hc) hc.textContent = countText(hc.dataset.day);
+    renderChart();
+  }
+
+  function wirdToday() { const t = todayStr(); return (S.wird[t] ||= {}); }
+
+  function renderWird() {
+    const w = wirdToday();
+    const done = DHIKR.filter((d) => (w[d.id] || 0) >= d.target).length;
+    let h = `<div class="card-head"><h3>وردي اليوم</h3><span class="muted" id="wirdProg">${done} من ${DHIKR.length}</span></div><ul class="wird">`;
+    for (const d of DHIKR) {
+      const c = w[d.id] || 0;
+      const ok = c >= d.target;
+      const pct = Math.min(100, Math.round((c / d.target) * 100));
+      h += `<li class="${ok ? 'done' : ''}">
+        <button class="check" data-act="toggleWird" data-id="${d.id}" aria-label="تم" aria-pressed="${ok}">${ok ? '✓' : ''}</button>
+        <button class="wbody" data-act="${d.counter ? 'openCounter' : 'toggleWird'}" data-id="${d.id}">
+          <span class="wi">${d.icon}</span>
+          <span class="wt"><b>${d.label}</b>${d.counter ? `<i class="bar"><u style="width:${pct}%"></u></i>` : ''}</span>
+          ${d.counter ? `<span class="wc">${c}/${d.target}</span>` : ''}
+        </button></li>`;
+    }
+    h += '</ul>';
+    $('#wird').innerHTML = h;
+  }
+
+  function renderJourney() {
+    const t = todayStr();
+    const eff = effDays();
+    const last = eff[eff.length - 1];
+    const finished = last && t > last.local;
+    const passed = eff.filter((d) => d.local <= t);
+    const fasted = eff.filter((d) => S.history[d.id] === 'fast').length;
+    const excused = eff.filter((d) => S.history[d.id] === 'excuse').length;
+    let h = `<div class="card-head"><h3>${finished ? 'ملخص رجب ✨' : 'رحلتي في رجب'}</h3></div>`;
+    h += `<p class="big"><b>${fasted}</b> ${fasted === 1 ? 'يوم' : 'أيام'} صمتُها <span class="muted">من أصل ${passed.length} ${finished ? 'يومًا' : 'مضت'}</span></p>`;
+    if (excused) h += `<p class="muted">و ${excused} ${excused === 1 ? 'يوم' : 'أيام'} كان لك فيها عذر</p>`;
+    h += '<div class="chips">';
+    for (const d of eff) {
+      const st = S.history[d.id];
+      const future = d.local > t;
+      const cls = st ? st : future ? 'future' : 'open';
+      const icon = { fast: '✓', no: '–', excuse: '♥' }[st] || '';
+      h += `<button class="chip ${cls}" ${future ? 'disabled' : `data-act="openDay" data-id="${d.id}"`} aria-label="${weekday(d.local)} ${d.hijri}">
+        <span class="cw">${weekday(d.local)}</span><b>${ddmm(d.local)}</b><span class="ci">${icon}</span></button>`;
+    }
+    h += '</div>';
+    h += `<div class="legend"><span><i class="d fast"></i>صمت</span><span><i class="d excuse"></i>عذر</span><span><i class="d no"></i>لم أصم</span><span><i class="d open"></i>بلا إجابة</span></div>`;
+    if (fasted > 0) h += `<button class="btn ghost wide" data-act="share">شارك إنجازك 📤</button>`;
+    $('#journey').innerHTML = h;
+    return finished;
+  }
+
+  function renderChart() {
+    const t = todayStr();
+    const eff = effDays();
+    const max = Math.max(1, ...eff.map((d) => stats[d.id] || 0));
+    let h = `<div class="card-head"><h3>عدد الصائمين كل يوم</h3></div><div class="bars">`;
+    for (const d of eff) {
+      const n = stats[d.id] || 0;
+      const cls = d.local === t ? 'today' : d.local > t ? 'future' : '';
+      const hgt = Math.max(n ? 6 : 2, Math.round((n / max) * 100));
+      h += `<div class="bar-col ${cls}"><span class="bn">${d.local > t ? '' : n}</span>
+        <div class="bt"><div class="bf" style="height:${hgt}%"></div></div><span class="bl">${ddmm(d.local)}</span></div>`;
+    }
+    h += '</div>';
+    $('#chart').innerHTML = h;
+  }
+
+  function render() {
+    renderHero();
+    renderWird();
+    renderJourney();
+    renderChart();
+  }
+
+  // ---------------------------------------------------------------- sheets
+  const sheet = $('#sheet');
+  const sheetBody = $('#sheetBody');
+  let sheetMode = '';
+  function openSheet(html, mode) {
+    sheetMode = mode || '';
+    sheetBody.innerHTML = html;
+    sheet.hidden = false;
+    document.body.classList.add('lock');
+    sheetBody.scrollTop = 0;
+  }
+  function closeSheet() {
+    sheet.hidden = true;
+    document.body.classList.remove('lock');
+    sheetMode = '';
+    sheetBody.innerHTML = '';
+    render();
+  }
+
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => { el.hidden = true; }, 3200);
+  }
+
+  function openDay(id) {
+    const d = effDays().find((x) => x.id === id);
+    if (!d) return;
+    const cur = S.history[id];
+    const btn = (st, label) => `<button class="ans ${st === 'fast' ? 'yes' : st === 'no' ? 'no' : 'ex'} ${cur === st ? 'sel' : ''}" data-act="voteClose" data-day="${id}" data-st="${st}">${label}</button>`;
+    openSheet(`<h3>${weekday(d.local)} ${d.hijri} <span class="muted">(${ddmm(d.local)})</span></h3>
+      <p class="muted">هل صمت هذا اليوم؟</p>
+      <div class="answers">${btn('fast', 'نعم، صمت ✅')}${btn('no', 'لا')}${btn('excuse', 'كان لدي عذر قوي')}</div>
+      <button class="btn ghost wide" data-act="closeSheet">إغلاق</button>`, 'day');
+  }
+
+  function openCounter(id) {
+    const d = DHIKR.find((x) => x.id === id);
+    const c = wirdToday()[id] || 0;
+    openSheet(`<div class="counter">
+      <h3>${d.label}</h3><p class="phrase">${d.phrase}</p>
+      <button class="tap" data-act="tap" data-id="${id}" aria-label="عدّ"><span id="cnt">${c}</span><small>/ ${d.target}</small></button>
+      <p class="muted center" id="cdone">${c >= d.target ? 'ما شاء الله، اكتمل ✅' : 'اضغط الدائرة مع كل ذكر'}</p>
+      <div class="row2"><button class="btn ghost" data-act="resetCount" data-id="${id}">تصفير</button><button class="btn" data-act="closeSheet">تم</button></div>
+    </div>`, 'counter');
+  }
+
+  function tap(id) {
+    const d = DHIKR.find((x) => x.id === id);
+    const w = wirdToday();
+    w[id] = (w[id] || 0) + 1;
+    save();
+    $('#cnt').textContent = w[id];
+    if (navigator.vibrate) navigator.vibrate(w[id] === d.target ? [60, 40, 60] : 8);
+    if (w[id] >= d.target) $('#cdone').textContent = 'ما شاء الله، اكتمل ✅';
+  }
+
+  // ---- settings
+  const toggleRow = (key, label, timeKey) => `<label class="srow"><span>${label}</span>
+    ${timeKey ? `<input type="time" data-pref="${timeKey}" value="${S.prefs[timeKey]}">` : ''}
+    <input type="checkbox" data-pref="${key}" ${S.prefs[key] ? 'checked' : ''}></label>`;
+
+  function cityOptions() {
+    const cur = S.loc && S.loc.label;
+    return `<option value="">— اختر مدينتك —</option>` +
+      CITIES.map((c, i) => `<option value="${i}" ${cur === c[0] ? 'selected' : ''}>${c[0]}</option>`).join('') +
+      (S.loc && S.loc.label === 'موقعي الحالي' ? '<option value="gps" selected>موقعي الحالي</option>' : '');
+  }
+
+  function openSettings() {
+    const perm = pushOK ? Notification.permission : 'unsupported';
+    openSheet(`<div class="sheet-head"><h3>الإعدادات</h3><button class="icon-btn" data-act="closeSheet" aria-label="إغلاق">✕</button></div>
+      <div class="group"><h4>الإشعارات</h4>
+        <p class="muted">${S.notif ? 'مفعّلة على هذا الجهاز ✅' : 'غير مفعّلة'}</p>
+        ${S.notif
+          ? `<div class="row2"><button class="btn ghost" data-act="testPush">إشعار تجريبي</button><button class="btn ghost" data-act="disableNotif">إيقاف</button></div>`
+          : `<button class="btn wide" data-act="onboard" data-step="3">تفعيل الإشعارات</button>`}
+        ${perm === 'denied' ? '<p class="warn">الإشعارات محظورة من إعدادات المتصفح لهذا الموقع.</p>' : ''}
+      </div>
+      <div class="group"><h4>ماذا أذكّرك به؟</h4>
+        ${toggleRow('eve', 'مساء اليوم الذي قبل الصيام')}
+        ${toggleRow('suhoor', 'وقت السحور')}
+        ${toggleRow('iftar', 'وقت الإفطار')}
+        ${toggleRow('ask', 'سؤال: هل صمت اليوم؟')}
+        ${toggleRow('quran', 'ورد القرآن', 'quranTime')}
+        ${toggleRow('adhkar', 'الأذكار', 'adhkarTime')}
+      </div>
+      <div class="group"><h4>المدينة (لأوقات السحور والإفطار)</h4>
+        <select data-set="city">${cityOptions()}</select>
+        <button class="btn ghost wide" data-act="useLocation">📍 استخدم موقعي</button>
+        <label class="field">طريقة الحساب
+          <select data-set="method">
+            <option value="mwl" ${S.method === 'mwl' ? 'selected' : ''}>رابطة العالم الإسلامي</option>
+            <option value="egypt" ${S.method === 'egypt' ? 'selected' : ''}>الهيئة المصرية</option>
+            <option value="makkah" ${S.method === 'makkah' ? 'selected' : ''}>أم القرى</option>
+          </select></label>
+      </div>
+      <div class="group"><h4>تاريخ الهلال في بلدك</h4>
+        <p class="muted">إذا كان أول رجب عندكم يختلف عن الجدول، عدّل الأيام.</p>
+        <select data-set="offset">
+          <option value="0" ${S.offset === 0 ? 'selected' : ''}>كما في الجدول</option>
+          <option value="-1" ${S.offset === -1 ? 'selected' : ''}>يوم قبل الجدول</option>
+          <option value="1" ${S.offset === 1 ? 'selected' : ''}>يوم بعد الجدول</option>
+        </select>
+      </div>
+      <p class="muted small">يُرسل للخادم فقط: رقم عشوائي مجهول، موقع تقريبي (بدقة نحو 1 كم) لحساب الأوقات، وتفضيلات الإشعارات. لا أسماء ولا حسابات.</p>`, 'settings');
+  }
+
+  // ---- onboarding
+  function installBlock() {
+    if (standalone) return '';
+    if (deferredInstall) return `<button class="btn ghost wide" data-act="install">📲 ثبّت التطبيق على جهازك</button>`;
+    if (isIOS) return '';
+    return '<p class="muted">لتثبيته: من قائمة المتصفح اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</p>';
+  }
+
+  function onboard(step) {
+    if (step === 1) {
+      openSheet(`<div class="onb"><div class="big-moon">🌙</div><h2>مرحبًا بك</h2>
+        <ul class="plain">
+          <li>تذكير بالسحور والإفطار في أيام صيام رجب.</li>
+          <li>سؤال بسيط كل مساء: <b>هل صمت اليوم؟</b> وترى عدد الصائمين معك.</li>
+          <li>وردك اليومي: القرآن والأذكار في مكان واحد.</li>
+        </ul>
+        <p class="muted">بدون حساب وبدون أي بيانات شخصية.</p>
+        <button class="btn wide" data-act="onboard" data-step="2">ابدأ</button></div>`, 'onb');
+    } else if (step === 2) {
+      openSheet(`<div class="onb"><div class="big-moon">📍</div><h2>أين تسكن؟</h2>
+        <p class="muted">نحتاج مدينتك فقط لحساب وقت السحور والإفطار بدقة.</p>
+        <button class="btn wide" data-act="useLocation" data-next="3">استخدم موقعي</button>
+        <p class="muted center">أو اختر مدينتك</p>
+        <select data-set="city" data-next="3">${cityOptions()}</select>
+        <button class="link" data-act="onboard" data-step="3">تخطّي الآن</button></div>`, 'onb');
+    } else {
+      let body;
+      if (S.notif) {
+        body = `<p class="ok">الإشعارات مفعّلة ✅</p>${installBlock()}<button class="btn wide" data-act="finishOnboard">تمّ</button>`;
+      } else if (isIOS && !standalone) {
+        body = `<p>على الآيفون لازم تضيف الموقع للشاشة الرئيسية أولًا:</p>
+          <ol class="steps"><li>اضغط زر المشاركة <b>⎋</b> أسفل Safari.</li><li>اختر <b>«إضافة إلى الشاشة الرئيسية»</b>.</li><li>افتح التطبيق من الأيقونة الجديدة، ثم فعّل الإشعارات من ⚙️.</li></ol>
+          <p class="muted small">يتطلب iOS 16.4 أو أحدث.</p><button class="btn wide" data-act="finishOnboard">فهمت</button>`;
+      } else if (!pushOK) {
+        body = `<p class="warn">هذا المتصفح لا يدعم الإشعارات. جرّب Chrome أو Safari الحديث.</p><button class="btn wide" data-act="finishOnboard">متابعة بدون إشعارات</button>`;
+      } else if (Notification.permission === 'denied') {
+        body = `<p class="warn">الإشعارات محظورة لهذا الموقع. افتح إعدادات المتصفح ← إعدادات الموقع ← الإشعارات، وفعّلها ثم عد.</p><button class="btn wide" data-act="finishOnboard">إغلاق</button>`;
+      } else {
+        body = `<button class="btn wide" data-act="enableNotif">تفعيل الإشعارات 🔔</button>${installBlock()}<button class="link" data-act="finishOnboard">لاحقًا</button>`;
+      }
+      openSheet(`<div class="onb"><div class="big-moon">🔔</div><h2>التذكيرات</h2>
+        <p class="muted">سنذكّرك بالسحور والإفطار والأوراد في أوقاتها.${S.loc ? '' : ' (اختر مدينتك أولًا من ⚙️ ليعمل التذكير.)'}</p>${body}</div>`, 'onb');
+    }
+  }
+
+  function finishOnboard() { S.onboarded = true; save(); closeSheet(); }
+
+  // ---------------------------------------------------------------- actions
+  let deferredInstall = null;
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
+
+  function setLocation(loc) { S.loc = loc; save(); scheduleSync(); }
+
+  function useLocation(next) {
+    if (!navigator.geolocation) { toast('المتصفح لا يدعم تحديد الموقع، اختر مدينتك'); return; }
+    toast('جاري تحديد الموقع…');
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setLocation({ lat: p.coords.latitude, lon: p.coords.longitude, label: 'موقعي الحالي' }); toast('تم تحديد موقعك ✅'); if (next) onboard(+next); else openSettings(); },
+      () => toast('تعذّر تحديد الموقع، اختر مدينتك من القائمة'),
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 3600000 }
+    );
+  }
+
+  async function share() {
+    const fasted = effDays().filter((d) => S.history[d.id] === 'fast').length;
+    const text = `صمتُ ${fasted} ${fasted === 1 ? 'يومًا' : 'أيامًا'} في رجب بإذن الله 🌙 وأنت؟`;
+    const url = location.origin;
+    try {
+      if (navigator.share) { await navigator.share({ text, url }); return; }
+    } catch { return; }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text + '\n' + url)}`, '_blank', 'noopener');
+  }
+
+  document.addEventListener('click', async (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el) {
+      if (e.target === sheet && sheetMode !== 'onb') closeSheet();
+      return;
+    }
+    const d = el.dataset;
+    switch (d.act) {
+      case 'vote': vote(d.day, d.st); break;
+      case 'voteClose': S.history[d.day] = d.st; S.pending[d.day] = d.st; save(); closeSheet(); flushVotes(); break;
+      case 'openDay': openDay(d.id); break;
+      case 'toggleWird': {
+        const w = wirdToday(); const x = DHIKR.find((k) => k.id === d.id);
+        w[d.id] = (w[d.id] || 0) >= x.target ? 0 : x.target;
+        save(); renderWird(); break;
+      }
+      case 'openCounter': openCounter(d.id); break;
+      case 'tap': tap(d.id); break;
+      case 'resetCount': { wirdToday()[d.id] = 0; save(); openCounter(d.id); break; }
+      case 'closeSheet': closeSheet(); break;
+      case 'settings': openSettings(); break;
+      case 'onboard': onboard(+d.step); break;
+      case 'finishOnboard': finishOnboard(); break;
+      case 'useLocation': useLocation(d.next); break;
+      case 'install':
+        if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null; onboard(3); }
+        break;
+      case 'enableNotif':
+        try {
+          await enableNotifications();
+          toast('تم تفعيل الإشعارات ✅');
+        } catch (err) {
+          toast(err.message === 'denied' ? 'لم يتم السماح بالإشعارات' : 'تعذّر تفعيل الإشعارات');
+        }
+        onboard(3);
+        break;
+      case 'disableNotif': await disableNotifications(); openSettings(); break;
+      case 'testPush':
+        try { await api('/api/test', { deviceId: S.deviceId }); toast('أُرسل إشعار تجريبي'); }
+        catch (err) { toast(err.status === 429 ? 'انتظر قليلًا ثم أعد المحاولة' : 'تعذّر الإرسال'); }
+        break;
+      case 'share': share(); break;
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    const el = e.target;
+    if (el.dataset.pref) {
+      const k = el.dataset.pref;
+      S.prefs[k] = el.type === 'checkbox' ? el.checked : el.value;
+      save(); scheduleSync();
+    } else if (el.dataset.set === 'city') {
+      if (el.value !== '' && el.value !== 'gps') {
+        const c = CITIES[+el.value];
+        setLocation({ lat: c[1], lon: c[2], label: c[0] });
+        toast(`المدينة: ${c[0]}`);
+        if (el.dataset.next) onboard(+el.dataset.next);
+      }
+    } else if (el.dataset.set === 'method') { S.method = el.value; save(); scheduleSync(); }
+    else if (el.dataset.set === 'offset') { S.offset = +el.value; save(); scheduleSync(); }
+  });
+
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden && sheetMode !== 'onb') closeSheet(); });
+
+  // ---------------------------------------------------------------- deep links from notifications
+  function handleDeepLink(a) {
+    const target = { ask: '#hero', wird: '#wird', summary: '#journey' }[a];
+    const el = target && $(target);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // ---------------------------------------------------------------- start
+  async function start() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker.addEventListener('message', (e) => {
+        if (e.data && e.data.go) { const u = new URL(e.data.go, location.origin); handleDeepLink(u.searchParams.get('a')); render(); loadStats(); }
+      });
+    }
+    try { DAYS = (await api('/days.json')).days; }
+    catch { $('#hero').innerHTML = '<h2>تعذّر تحميل الجدول</h2><p class="sub">تأكد من الاتصال بالإنترنت وأعد المحاولة.</p>'; return; }
+
+    // prune old wird entries
+    const cutoff = addDays(todayStr(), -45);
+    for (const k of Object.keys(S.wird)) if (k < cutoff) delete S.wird[k];
+
+    render();
+    loadStats();
+    flushVotes();
+
+    // keep notification state honest
+    if (S.notif && pushOK) {
+      if (Notification.permission !== 'granted') { S.notif = false; save(); render(); }
+      else { try { await getSub(true); } catch { /* ignore */ } syncDevice(); }
+    }
+
+    if (!S.onboarded) onboard(1);
+    else handleDeepLink(new URLSearchParams(location.search).get('a'));
+    if (location.search) history.replaceState(null, '', location.pathname);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') { if (sheet.hidden) render(); loadStats(); flushVotes(); }
+    });
+    addEventListener('online', () => { loadStats(); flushVotes(); syncDevice(); });
+    setInterval(() => { if (document.visibilityState === 'visible') loadStats(); }, 30000);
+  }
+  start();
+})();

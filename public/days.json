@@ -1,0 +1,16 @@
+{
+  "month": "رجب 1448",
+  "days": [
+    { "date": "2026-12-10", "hijri": "1 رجب",  "type": "thu" },
+    { "date": "2026-12-14", "hijri": "5 رجب",  "type": "mon" },
+    { "date": "2026-12-17", "hijri": "8 رجب",  "type": "thu" },
+    { "date": "2026-12-21", "hijri": "12 رجب", "type": "mon" },
+    { "date": "2026-12-22", "hijri": "13 رجب", "type": "white" },
+    { "date": "2026-12-23", "hijri": "14 رجب", "type": "white" },
+    { "date": "2026-12-24", "hijri": "15 رجب", "type": "white" },
+    { "date": "2026-12-28", "hijri": "19 رجب", "type": "mon" },
+    { "date": "2026-12-31", "hijri": "22 رجب", "type": "thu" },
+    { "date": "2027-01-04", "hijri": "26 رجب", "type": "mon" },
+    { "date": "2027-01-07", "hijri": "29 رجب", "type": "thu" }
+  ]
+}
