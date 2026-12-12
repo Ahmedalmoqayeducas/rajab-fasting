@@ -47,6 +47,8 @@
     S = saved ? { ...fresh(), ...saved } : fresh();
   } catch { S = fresh(); }
   S.prefs = { ...DEFAULT_PREFS, ...(S.prefs || {}) };
+  S.method = 'mwl'; // fixed: no user setting for the calculation method
+  S.offset = 0;     // fixed: the fasting days follow the schedule in days.json
   const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch { /* private mode */ } };
   save();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -394,20 +396,6 @@
       <div class="group"><h4>المدينة (لأوقات السحور والإفطار)</h4>
         <select data-set="city">${cityOptions()}</select>
         <button class="btn ghost wide" data-act="useLocation">📍 استخدم موقعي</button>
-        <label class="field">طريقة الحساب
-          <select data-set="method">
-            <option value="mwl" ${S.method === 'mwl' ? 'selected' : ''}>رابطة العالم الإسلامي</option>
-            <option value="egypt" ${S.method === 'egypt' ? 'selected' : ''}>الهيئة المصرية</option>
-            <option value="makkah" ${S.method === 'makkah' ? 'selected' : ''}>أم القرى</option>
-          </select></label>
-      </div>
-      <div class="group"><h4>تاريخ الهلال في بلدك</h4>
-        <p class="muted">إذا كان أول رجب عندكم يختلف عن الجدول، عدّل الأيام.</p>
-        <select data-set="offset">
-          <option value="0" ${S.offset === 0 ? 'selected' : ''}>كما في الجدول</option>
-          <option value="-1" ${S.offset === -1 ? 'selected' : ''}>يوم قبل الجدول</option>
-          <option value="1" ${S.offset === 1 ? 'selected' : ''}>يوم بعد الجدول</option>
-        </select>
       </div>
       <p class="muted small">يُرسل للخادم فقط: رقم عشوائي مجهول، موقع تقريبي (بدقة نحو 1 كم) لحساب الأوقات، وتفضيلات الإشعارات. لا أسماء ولا حسابات.</p>`, 'settings');
   }
@@ -543,8 +531,7 @@
         toast(`المدينة: ${c[0]}`);
         if (el.dataset.next) onboard(+el.dataset.next);
       }
-    } else if (el.dataset.set === 'method') { S.method = el.value; save(); scheduleSync(); }
-    else if (el.dataset.set === 'offset') { S.offset = +el.value; save(); scheduleSync(); }
+    }
   });
 
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden && sheetMode !== 'onb') closeSheet(); });
