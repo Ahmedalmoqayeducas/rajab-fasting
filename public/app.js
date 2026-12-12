@@ -22,13 +22,13 @@
     ] },
     { title: 'الاستغفار والتوبة', items: [
       { id: 'istighfar', label: 'أستغفر الله', text: 'أستغفر الله' },
-      { id: 'istighfar_tawba', label: 'أستغفر الله وأتوب إليه', text: 'أستغفر الله وأتوب إليه' },
+      { id: 'istighfar_tawba', label: 'أستغفر الله العظيم وأتوب إليه', text: 'أستغفر الله العظيم وأتوب إليه' },
       { id: 'rabbi_ighfir', label: 'رب اغفر لي وتب عليّ…', text: 'رَبِّ اغفر لي وتب عليَّ إنك أنت التواب الرحيم' },
       { id: 'yunus', label: 'لا إله إلا أنت سبحانك…', text: 'لا إله إلا أنت سبحانك إني كنت من الظالمين' },
       { id: 'kaffara', label: 'سبحانك اللهم وبحمدك…', text: 'سبحانك اللهم وبحمدك، أشهد أن لا إله إلا أنت، أستغفرك وأتوب إليك' },
     ] },
     { title: 'الصلاة على النبي ﷺ', items: [
-      { id: 'salawat', label: 'اللهم صلِّ وسلِّم على نبينا محمد', text: 'اللهم صلِّ وسلِّم على نبينا محمد' },
+      { id: 'salawat', label: 'اللهم صلِّ وسلِّم وبارك على نبينا محمد', text: 'اللهم صلِّ وسلِّم وبارك على نبينا محمد' },
       { id: 'salla', label: 'صلى الله عليه وسلم', text: 'صلى الله عليه وسلم' },
     ] },
     { title: 'الدعاء والتوكل', items: [
@@ -41,7 +41,8 @@
     ] },
   ];
   const ALL_ADHKAR = ADHKAR_GROUPS.flatMap((g) => g.items);
-  const FIRST_CHIPS = ['subhan', 'hamd', 'akbar', 'tahlil', 'istighfar', 'salawat', 'hawqala']; // shown before "show all"
+  const FIRST_CHIPS = ['subhan_bihamdih', 'hamd', 'tahlil', 'akbar', 'hawqala', 'istighfar_tawba', 'salawat'];
+  const DEFAULT_DHIKR = 'subhan_bihamdih'; // shown before "show all"
   const CITIES = [
     ['القدس', 31.77, 35.21], ['غزة', 31.50, 34.47], ['رام الله', 31.90, 35.20], ['نابلس', 32.22, 35.25], ['الخليل', 31.53, 35.10],
     ['عمّان', 31.95, 35.93], ['إربد', 32.56, 35.85], ['الزرقاء', 32.07, 36.09], ['العقبة', 29.53, 35.01],
@@ -69,7 +70,7 @@
   }
   const fresh = () => ({
     deviceId: uid(), history: {}, wird: {}, pending: {}, onboarded: false, notif: false,
-    loc: null, method: 'mwl', offset: 0, prefs: { ...DEFAULT_PREFS }, dhikr: 'subhan', custom: [],
+    loc: null, method: 'mwl', offset: 0, prefs: { ...DEFAULT_PREFS }, dhikr: 'subhan_bihamdih', custom: [],
   });
   let S;
   try {
@@ -695,7 +696,7 @@
       }
       case 'delDhikr': {
         S.custom = customList().filter((x) => x.id !== d.id);
-        if (S.dhikr === d.id) S.dhikr = 'subhan';
+        if (S.dhikr === d.id) S.dhikr = DEFAULT_DHIKR;
         save(); addDhikrSheet(); break;
       }
       case 'closeSheet': closeSheet(); break;
