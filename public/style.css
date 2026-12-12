@@ -174,3 +174,20 @@ select { width: 100%; }
 .toast[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* counter ring + row of three buttons */
+.ring { --p: 0; width: 244px; height: 244px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--gold) calc(var(--p) * 1%), var(--line) 0); }
+.ring .tap { width: 220px; height: 220px; }
+.row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 10px; width: 100%; }
+.row3 .btn { margin: 0; padding: 0 8px; font-size: 16px; }
+.total { margin: -4px 0 10px; }
+.total b { color: var(--green-2); font-size: 18px; }
+
+/* iftar / suhoor countdown inside the hero */
+.cd { margin: 4px 0 12px; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .14); display: grid; gap: 6px; }
+.cd-l { font-size: 15px; opacity: .95; }
+.cd-t { font-size: 38px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; direction: ltr; text-align: start; letter-spacing: 1px; }
+.cd-bar { display: block; height: 6px; border-radius: 9px; background: rgba(255, 255, 255, .25); overflow: hidden; }
+.cd-bar u { display: block; height: 100%; background: #fff; border-radius: 9px; transition: width 1s linear; }
+.cd-s { font-size: 13px; opacity: .85; }

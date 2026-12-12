@@ -172,6 +172,66 @@
   // ---------------------------------------------------------------- rendering
   function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
+  // ---- iftar / suhoor countdown ----------------------------------------------------
+  const LS_TIMES = 'rajab.times';
+  let timesCache = {};
+  try { timesCache = JSON.parse(localStorage.getItem(LS_TIMES) || '{}'); } catch { timesCache = {}; }
+  const locKey = () => (S.loc ? `${r2(S.loc.lat)},${r2(S.loc.lon)}` : '');
+  const timesFor = (d) => (timesCache.key === locKey() && timesCache.times && timesCache.times[d]) || null;
+  const hhmm = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const fmtHMS = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`; };
+
+  async function ensureTimes() {
+    if (!S.loc) return;
+    const t = todayStr(), tm = addDays(t, 1);
+    if (timesFor(t) && timesFor(tm)) return;
+    try {
+      const r = await api('/api/times', { deviceId: S.deviceId, lat: r2(S.loc.lat), lon: r2(S.loc.lon), dates: [t, tm] });
+      const keep = timesCache.key === locKey() ? (timesCache.times || {}) : {};
+      timesCache = { key: locKey(), times: { ...keep, ...r.times } };
+      for (const k of Object.keys(timesCache.times)) if (k < addDays(t, -1)) delete timesCache.times[k];
+      localStorage.setItem(LS_TIMES, JSON.stringify(timesCache));
+      renderHero();
+    } catch { /* offline: use what is cached */ }
+  }
+
+  // What are we counting down to right now? (null = nothing to show)
+  function cdState() {
+    if (!S.loc) return null;
+    const t = todayStr(), tm = addDays(t, 1), now = Date.now();
+    const eff = effDays();
+    const todayFast = eff.some((d) => d.local === t), tomFast = eff.some((d) => d.local === tm);
+    const T0 = timesFor(t), T1 = timesFor(tm);
+    if (todayFast && T0) {
+      if (now < T0.fajr) return { kind: 'fajr', target: T0.fajr, label: 'باقي على الفجر (بداية الإمساك)', sub: `الفجر الساعة ${hhmm(T0.fajr)}` };
+      if (now < T0.maghrib) return { kind: 'iftar', target: T0.maghrib, start: T0.fajr, label: 'باقي على الإفطار', sub: `الإفطار الساعة ${hhmm(T0.maghrib)}` };
+    }
+    if (tomFast && T0 && T1 && now >= T0.maghrib) return { kind: 'fajr', target: T1.fajr, label: 'غدًا صيام — باقي على الفجر', sub: `تسحّر قبل ${hhmm(T1.fajr)}` };
+    return null;
+  }
+
+  function cdBlock() {
+    const st = cdState();
+    if (!st) return '';
+    const now = Date.now();
+    const pct = st.start ? Math.min(100, Math.max(0, ((now - st.start) / (st.target - st.start)) * 100)) : 0;
+    return `<div class="cd" id="cd" data-key="${st.kind}:${st.target}"><span class="cd-l">${st.label}</span>
+      <b class="cd-t" id="cdT">${fmtHMS(Math.max(0, st.target - now))}</b>
+      ${st.start ? `<i class="cd-bar"><u id="cdB" style="width:${pct}%"></u></i>` : ''}
+      <span class="cd-s">${st.sub}</span></div>`;
+  }
+
+  function updateCountdown() {
+    const el = $('#cd');
+    if (!el) return;
+    const st = cdState();
+    if (!st || el.dataset.key !== `${st.kind}:${st.target}`) { renderHero(); return; } // moved on to the next phase
+    const now = Date.now();
+    $('#cdT').textContent = fmtHMS(Math.max(0, st.target - now));
+    const b = $('#cdB');
+    if (b && st.start) b.style.width = `${Math.min(100, Math.max(0, ((now - st.start) / (st.target - st.start)) * 100))}%`;
+  }
+
   function renderHero() {
     const t = todayStr();
     const eff = effDays();
@@ -182,6 +242,8 @@
     if (today) {
       const ans = S.history[today.id];
       h += `<div class="hero-top"><span class="pill">${TYPE_LABEL[today.type]}</span><span>${weekday(t)} ${today.hijri}</span></div>`;
+      h += cdBlock();
+      if (!S.loc) h += `<button class="link" data-act="onboard" data-step="2">📍 حدّد مدينتك لعرض العدّ التنازلي للإفطار</button>`;
       if (!ans) {
         h += `<h2>هل صمت اليوم؟</h2>
           <div class="answers">
@@ -199,7 +261,7 @@
       const when = n === 1 ? 'غدًا' : n === 2 ? 'بعد يومين' : `بعد ${n} أيام`;
       h += `<div class="hero-top"><span class="pill">الصيام القادم</span><span>${TYPE_LABEL[next.type]}</span></div>
         <h2>${weekday(next.local)} ${next.hijri}</h2>
-        <p class="sub">${when} — ${ddmm(next.local)}</p>`;
+        <p class="sub">${when} — ${ddmm(next.local)}</p>${cdBlock()}`;
     } else {
       h += `<div class="hero-top"><span class="pill">ملخص رجب</span></div>
         <h2>انتهت أيام الصيام المقترحة</h2><p class="sub">تقبّل الله منك، شاهد ملخصك بالأسفل.</p>`;
@@ -237,7 +299,10 @@
   function renderWird() {
     const w = wirdToday();
     const done = DHIKR.filter((d) => (w[d.id] || 0) >= d.target).length;
-    let h = `<div class="card-head"><h3>وردي اليوم</h3><span class="muted" id="wirdProg">${done} من ${DHIKR.length}</span></div><ul class="wird">`;
+    const total = DHIKR.filter((d) => d.counter).reduce((n, d) => n + (w[d.id] || 0), 0);
+    let h = `<div class="card-head"><h3>وردي اليوم</h3><span class="muted" id="wirdProg">${done} من ${DHIKR.length}</span></div>`;
+    if (total > 0) h += `<p class="muted total">مجموع أذكارك اليوم: <b>${total}</b></p>`;
+    h += '<ul class="wird">';
     for (const d of DHIKR) {
       const c = w[d.id] || 0;
       const ok = c >= d.target;
@@ -247,7 +312,7 @@
         <button class="wbody" data-act="${d.counter ? 'openCounter' : 'toggleWird'}" data-id="${d.id}">
           <span class="wi">${d.icon}</span>
           <span class="wt"><b>${d.label}</b>${d.counter ? `<i class="bar"><u style="width:${pct}%"></u></i>` : ''}</span>
-          ${d.counter ? `<span class="wc">${c}/${d.target}</span>` : ''}
+          ${d.counter ? `<span class="wc">${ok ? c + ' ✓' : c + '/' + d.target}</span>` : ''}
         </button></li>`;
     }
     h += '</ul>';
@@ -350,11 +415,25 @@
     const d = DHIKR.find((x) => x.id === id);
     const c = wirdToday()[id] || 0;
     openSheet(`<div class="counter">
-      <h3>${d.label}</h3><p class="phrase">${d.phrase}</p>
-      <button class="tap" data-act="tap" data-id="${id}" aria-label="عدّ"><span id="cnt">${c}</span><small>/ ${d.target}</small></button>
-      <p class="muted center" id="cdone">${c >= d.target ? 'ما شاء الله، اكتمل ✅' : 'اضغط الدائرة مع كل ذكر'}</p>
-      <div class="row2"><button class="btn ghost" data-act="resetCount" data-id="${id}">تصفير</button><button class="btn" data-act="closeSheet">تم</button></div>
+      <h3>${d.label.replace(/^100 /, '')}</h3><p class="phrase">${d.phrase}</p>
+      <div class="ring" id="ring"><button class="tap" data-act="tap" data-id="${id}" aria-label="عدّ"><span id="cnt">${c}</span><small>اضغط للعدّ</small></button></div>
+      <p class="muted center" id="cdone"></p>
+      <div class="row3"><button class="btn ghost" data-act="undoCount" data-id="${id}">تراجع −1</button><button class="btn ghost" data-act="resetCount" data-id="${id}">تصفير</button><button class="btn" data-act="closeSheet">تم</button></div>
     </div>`, 'counter');
+    updateCounterUi(id);
+  }
+
+  // The counter never stops: the goal (100) is just a milestone, counting continues after it.
+  function updateCounterUi(id) {
+    const d = DHIKR.find((x) => x.id === id);
+    const c = wirdToday()[id] || 0;
+    const ring = $('#ring');
+    if (!ring) return;
+    $('#cnt').textContent = c;
+    ring.style.setProperty('--p', Math.min(100, (c / d.target) * 100));
+    $('#cdone').textContent = c >= d.target
+      ? `ما شاء الله، بلغت ${d.target} ✅ — تابع العدّ إن شئت`
+      : `الهدف ${d.target} — باقي ${d.target - c}`;
   }
 
   function tap(id) {
@@ -362,9 +441,9 @@
     const w = wirdToday();
     w[id] = (w[id] || 0) + 1;
     save();
-    $('#cnt').textContent = w[id];
-    if (navigator.vibrate) navigator.vibrate(w[id] === d.target ? [60, 40, 60] : 8);
-    if (w[id] >= d.target) $('#cdone').textContent = 'ما شاء الله، اكتمل ✅';
+    updateCounterUi(id);
+    const c = w[id];
+    if (navigator.vibrate) navigator.vibrate(c % d.target === 0 ? [80, 50, 80] : c % 33 === 0 ? [30, 30, 30] : 8);
   }
 
   // ---- settings
@@ -462,7 +541,7 @@
   let deferredInstall = null;
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
 
-  function setLocation(loc) { S.loc = loc; save(); scheduleSync(); }
+  function setLocation(loc) { S.loc = loc; save(); scheduleSync(); ensureTimes(); }
 
   function useLocation(next) {
     if (!navigator.geolocation) { toast('المتصفح لا يدعم تحديد الموقع، اختر مدينتك'); return; }
@@ -502,7 +581,8 @@
       }
       case 'openCounter': openCounter(d.id); break;
       case 'tap': tap(d.id); break;
-      case 'resetCount': { wirdToday()[d.id] = 0; save(); openCounter(d.id); break; }
+      case 'resetCount': { wirdToday()[d.id] = 0; save(); updateCounterUi(d.id); break; }
+      case 'undoCount': { const w = wirdToday(); w[d.id] = Math.max(0, (w[d.id] || 0) - 1); save(); updateCounterUi(d.id); break; }
       case 'closeSheet': closeSheet(); break;
       case 'settingsOk': closeSheet(); toast('تم الحفظ ✅'); break;
       case 'settings': openSettings(); break;
@@ -574,6 +654,8 @@
     render();
     loadStats();
     flushVotes();
+    ensureTimes();
+    setInterval(() => { if (document.visibilityState === 'visible') updateCountdown(); }, 1000);
 
     // keep notification state honest
     if (S.notif && pushOK) {
@@ -586,7 +668,7 @@
     if (location.search) history.replaceState(null, '', location.pathname);
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') { if (sheet.hidden) render(); loadStats(); flushVotes(); }
+      if (document.visibilityState === 'visible') { ensureTimes(); if (sheet.hidden) render(); loadStats(); flushVotes(); }
     });
     addEventListener('online', () => { loadStats(); flushVotes(); syncDevice(); });
     setInterval(() => { if (document.visibilityState === 'visible') loadStats(); }, 30000);

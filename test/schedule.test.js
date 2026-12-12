@@ -82,4 +82,9 @@ assert(ev.payload.body.includes('الاثنين'));
 const ev2 = S.dueEvents(amman, at('2026-12-13', S.fmtMin(p13.maghrib)), DAYS)[0];
 console.log(ev2.payload.title, '|', ev2.payload.body);
 console.log('merged iftar |', merged[0].payload.body);
+// absolute times used by the client countdown agree with the minute-based ones
+const abs = S.prayerTimesAbs(amman.lat, amman.lon, '2026-12-14', 'mwl');
+assert(abs.fajr < abs.maghrib);
+assert.strictEqual(S.localParts(new Date(abs.maghrib), amman.tz).min, pt.maghrib);
+assert.strictEqual(S.localParts(new Date(abs.fajr), amman.tz).min, pt.fajr);
 console.log('all schedule tests passed');

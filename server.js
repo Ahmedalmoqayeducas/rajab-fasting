@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const webpush = require('web-push');
 const { Store } = require('./lib/store');
-const { METHODS, localParts, dueEvents } = require('./lib/schedule');
+const { METHODS, localParts, dueEvents, prayerTimesAbs } = require('./lib/schedule');
 
 const PORT = +process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -113,6 +113,19 @@ async function handleApi(req, res, url) {
     if (b.day > limit) return json(res, 400, { error: 'future' });
     store.vote(b.day, b.deviceId, s);
     return json(res, 200, { ok: true, count: store.counts[b.day] || 0 });
+  }
+
+  if (url.pathname === '/api/times') {
+    // POST (not GET) so the approximate location never lands in a URL / access log
+    const lat = +b.lat, lon = +b.lon;
+    if (b.lat == null || b.lon == null || !(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) return json(res, 400, { error: 'location' });
+    const dates = Array.isArray(b.dates) ? b.dates.slice(0, 3) : [];
+    const times = {};
+    for (const d of dates) {
+      if (typeof d !== 'string' || !/^20(2[6-9])-\d{2}-\d{2}$/.test(d) || isNaN(Date.parse(d))) return json(res, 400, { error: 'date' });
+      try { times[d] = prayerTimesAbs(Math.round(lat * 100) / 100, Math.round(lon * 100) / 100, d, 'mwl'); } catch { return json(res, 400, { error: 'date' }); }
+    }
+    return json(res, 200, { times });
   }
 
   if (url.pathname === '/api/device') {
