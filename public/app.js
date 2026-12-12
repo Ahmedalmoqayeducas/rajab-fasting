@@ -5,13 +5,43 @@
   const LS_STATS = 'rajab.stats';
   const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   const TYPE_LABEL = { mon: 'صيام الاثنين', thu: 'صيام الخميس', white: 'من الأيام البيض' };
-  const DHIKR = [
-    { id: 'quran', icon: '📖', label: 'ورد من القرآن (ما تيسّر لك)', target: 1, counter: false },
-    { id: 'salawat', icon: 'ﷺ', label: '100 صلاة على النبي', target: 100, counter: true, phrase: 'اللهم صلِّ وسلِّم على نبينا محمد' },
-    { id: 'istighfar', icon: '🤲', label: '100 استغفار', target: 100, counter: true, phrase: 'أستغفر الله' },
-    { id: 'hamd', icon: '🌿', label: '100 الحمد لله', target: 100, counter: true, phrase: 'الحمد لله' },
-    { id: 'hawqala', icon: '💎', label: '100 لا حول ولا قوة إلا بالله', target: 100, counter: true, phrase: 'لا حول ولا قوة إلا بالله' },
+  // Short, sound adhkar that are commonly counted. Old ids (salawat, istighfar, hamd, hawqala) are kept
+  // so counts saved by earlier versions still show up.
+  const ADHKAR_GROUPS = [
+    { title: 'التسبيح والتحميد والتكبير', items: [
+      { id: 'subhan', label: 'سبحان الله', text: 'سبحان الله' },
+      { id: 'hamd', label: 'الحمد لله', text: 'الحمد لله' },
+      { id: 'akbar', label: 'الله أكبر', text: 'الله أكبر' },
+      { id: 'tahlil', label: 'لا إله إلا الله', text: 'لا إله إلا الله' },
+      { id: 'hawqala', label: 'لا حول ولا قوة إلا بالله', text: 'لا حول ولا قوة إلا بالله' },
+      { id: 'subhan_bihamdih', label: 'سبحان الله وبحمده', text: 'سبحان الله وبحمده' },
+      { id: 'subhan_azim', label: 'سبحان الله العظيم', text: 'سبحان الله العظيم' },
+      { id: 'subhan_both', label: 'سبحان الله وبحمده، سبحان الله العظيم', text: 'سبحان الله وبحمده، سبحان الله العظيم' },
+      { id: 'four', label: 'سبحان الله والحمد لله ولا إله إلا الله والله أكبر', text: 'سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر' },
+      { id: 'tahlil_full', label: 'لا إله إلا الله وحده لا شريك له…', text: 'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير' },
+    ] },
+    { title: 'الاستغفار والتوبة', items: [
+      { id: 'istighfar', label: 'أستغفر الله', text: 'أستغفر الله' },
+      { id: 'istighfar_tawba', label: 'أستغفر الله وأتوب إليه', text: 'أستغفر الله وأتوب إليه' },
+      { id: 'rabbi_ighfir', label: 'رب اغفر لي وتب عليّ…', text: 'رَبِّ اغفر لي وتب عليَّ إنك أنت التواب الرحيم' },
+      { id: 'yunus', label: 'لا إله إلا أنت سبحانك…', text: 'لا إله إلا أنت سبحانك إني كنت من الظالمين' },
+      { id: 'kaffara', label: 'سبحانك اللهم وبحمدك…', text: 'سبحانك اللهم وبحمدك، أشهد أن لا إله إلا أنت، أستغفرك وأتوب إليك' },
+    ] },
+    { title: 'الصلاة على النبي ﷺ', items: [
+      { id: 'salawat', label: 'اللهم صلِّ وسلِّم على نبينا محمد', text: 'اللهم صلِّ وسلِّم على نبينا محمد' },
+      { id: 'salla', label: 'صلى الله عليه وسلم', text: 'صلى الله عليه وسلم' },
+    ] },
+    { title: 'الدعاء والتوكل', items: [
+      { id: 'hasbuna', label: 'حسبنا الله ونعم الوكيل', text: 'حسبنا الله ونعم الوكيل' },
+      { id: 'hasbi', label: 'حسبي الله لا إله إلا هو…', text: 'حسبي الله لا إله إلا هو، عليه توكلت وهو رب العرش العظيم' },
+      { id: 'afuw', label: 'اللهم إنك عفو تحب العفو…', text: 'اللهم إنك عفوٌّ تحب العفو فاعفُ عني' },
+      { id: 'hasana', label: 'ربنا آتنا في الدنيا حسنة…', text: 'ربنا آتنا في الدنيا حسنة وفي الآخرة حسنة وقنا عذاب النار' },
+      { id: 'muqallib', label: 'يا مقلّب القلوب ثبّت قلبي…', text: 'يا مقلِّب القلوب ثبِّت قلبي على دينك' },
+      { id: 'radeet', label: 'رضيت بالله ربًا…', text: 'رضيتُ بالله ربًّا وبالإسلام دينًا وبمحمدٍ ﷺ نبيًّا' },
+    ] },
   ];
+  const ALL_ADHKAR = ADHKAR_GROUPS.flatMap((g) => g.items);
+  const FIRST_CHIPS = ['subhan', 'hamd', 'akbar', 'tahlil', 'istighfar', 'salawat', 'hawqala']; // shown before "show all"
   const CITIES = [
     ['القدس', 31.77, 35.21], ['غزة', 31.50, 34.47], ['رام الله', 31.90, 35.20], ['نابلس', 32.22, 35.25], ['الخليل', 31.53, 35.10],
     ['عمّان', 31.95, 35.93], ['إربد', 32.56, 35.85], ['الزرقاء', 32.07, 36.09], ['العقبة', 29.53, 35.01],
@@ -39,7 +69,7 @@
   }
   const fresh = () => ({
     deviceId: uid(), history: {}, wird: {}, pending: {}, onboarded: false, notif: false,
-    loc: null, method: 'mwl', offset: 0, prefs: { ...DEFAULT_PREFS },
+    loc: null, method: 'mwl', offset: 0, prefs: { ...DEFAULT_PREFS }, dhikr: 'subhan', custom: [],
   });
   let S;
   try {
@@ -296,27 +326,75 @@
 
   function wirdToday() { const t = todayStr(); return (S.wird[t] ||= {}); }
 
+  const customList = () => (Array.isArray(S.custom) ? S.custom : []);
+  const allDhikr = () => [...ALL_ADHKAR, ...customList().map((c) => ({ id: c.id, label: c.text, text: c.text }))];
+  const curDhikr = () => allDhikr().find((d) => d.id === S.dhikr) || ALL_ADHKAR[0];
+  const countOf = (id) => wirdToday()[id] || 0;
+  const adhkarTotal = () => allDhikr().reduce((n, d) => n + countOf(d.id), 0);
+  let showAllDhikr = false;
+
+  function chipHtml(d) {
+    const c = countOf(d.id);
+    return `<button class="dchip ${d.id === S.dhikr ? 'on' : ''}" data-act="pickDhikr" data-id="${esc(d.id)}">${esc(d.label)}${c ? ` <b>${c}</b>` : ''}</button>`;
+  }
+
   function renderWird() {
-    const w = wirdToday();
-    const done = DHIKR.filter((d) => (w[d.id] || 0) >= d.target).length;
-    const total = DHIKR.filter((d) => d.counter).reduce((n, d) => n + (w[d.id] || 0), 0);
-    let h = `<div class="card-head"><h3>وردي اليوم</h3><span class="muted" id="wirdProg">${done} من ${DHIKR.length}</span></div>`;
-    if (total > 0) h += `<p class="muted total">مجموع أذكارك اليوم: <b>${total}</b></p>`;
-    h += '<ul class="wird">';
-    for (const d of DHIKR) {
-      const c = w[d.id] || 0;
-      const ok = c >= d.target;
-      const pct = Math.min(100, Math.round((c / d.target) * 100));
-      h += `<li class="${ok ? 'done' : ''}">
-        <button class="check" data-act="toggleWird" data-id="${d.id}" aria-label="تم" aria-pressed="${ok}">${ok ? '✓' : ''}</button>
-        <button class="wbody" data-act="${d.counter ? 'openCounter' : 'toggleWird'}" data-id="${d.id}">
-          <span class="wi">${d.icon}</span>
-          <span class="wt"><b>${d.label}</b>${d.counter ? `<i class="bar"><u style="width:${pct}%"></u></i>` : ''}</span>
-          ${d.counter ? `<span class="wc">${ok ? c + ' ✓' : c + '/' + d.target}</span>` : ''}
-        </button></li>`;
+    const d = curDhikr();
+    const c = countOf(d.id);
+    let h = `<div class="card-head"><h3>الأذكار</h3><span class="muted">مجموع اليوم: <b id="dTotal">${adhkarTotal()}</b></span></div>`;
+    h += `<p class="dtext ${d.text.length > 38 ? 'long' : ''}" id="dText">${esc(d.text)}</p>
+      <div class="ring" id="ring"><button class="tap" data-act="tapMain" aria-label="عدّ"><span id="cnt">${c}</span><small>اضغط للعدّ</small></button></div>
+      <div class="row2 slim"><button class="btn ghost" data-act="undoMain">تراجع −1</button><button class="btn ghost" data-act="resetMain">تصفير</button></div>
+      <h4 class="pick">اختر الذكر</h4><div class="dchips" id="dChips">`;
+    if (showAllDhikr) {
+      for (const g of ADHKAR_GROUPS) h += `<p class="gtitle">${g.title}</p><div class="dchips">${g.items.map(chipHtml).join('')}</div>`;
+      const cl = customList();
+      h += `<p class="gtitle">أذكاري</p><div class="dchips">${cl.map((x) => chipHtml({ id: x.id, label: x.text })).join('')}<button class="dchip add" data-act="addDhikr">+ ذكر آخر</button></div>`;
+      h += '</div>';
+      h += `<button class="link dark" data-act="lessDhikr">إخفاء</button>`;
+    } else {
+      h += FIRST_CHIPS.map((id) => chipHtml(ALL_ADHKAR.find((x) => x.id === id))).join('');
+      const sel = allDhikr().find((x) => x.id === S.dhikr);
+      if (sel && !FIRST_CHIPS.includes(sel.id)) h += chipHtml(sel);
+      h += '</div>';
+      h += `<button class="btn ghost wide" data-act="moreDhikr">كل الأذكار (${allDhikr().length}) ▾</button>`;
     }
-    h += '</ul>';
+    const q = (wirdToday().quran || 0) >= 1;
+    h += `<div class="quranrow ${q ? 'done' : ''}"><button class="check" data-act="toggleQuran" aria-pressed="${q}" aria-label="تم">${q ? '✓' : ''}</button>
+      <span class="wi">📖</span><b>ورد من القرآن (ما تيسّر لك)</b></div>`;
     $('#wird').innerHTML = h;
+    updateRing();
+  }
+
+  // ring fills towards each 100; it starts over after every 100
+  function updateRing() {
+    const ring = $('#ring');
+    if (!ring) return;
+    const c = countOf(curDhikr().id);
+    ring.style.setProperty('--p', c === 0 ? 0 : ((c - 1) % 100) + 1);
+  }
+
+  function tapMain() {
+    const d = curDhikr();
+    const w = wirdToday();
+    w[d.id] = (w[d.id] || 0) + 1;
+    save();
+    const c = w[d.id];
+    $('#cnt').textContent = c;
+    $('#dTotal').textContent = adhkarTotal();
+    updateRing();
+    const chip = $(`.dchip[data-id="${d.id}"]`);
+    if (chip) chip.outerHTML = chipHtml(d);
+    if (navigator.vibrate) navigator.vibrate(c % 100 === 0 ? [80, 50, 80] : c % 33 === 0 ? [30, 30, 30] : 8);
+  }
+
+  function addDhikrSheet() {
+    const cl = customList();
+    openSheet(`<div class="sheet-head"><h3>ذكر آخر</h3><button class="icon-btn" data-act="closeSheet" aria-label="إغلاق">✕</button></div>
+      <p class="muted">اكتب الذكر أو الدعاء الذي تريد عدّه.</p>
+      <input type="text" id="newDhikr" maxlength="80" placeholder="مثال: لا إله إلا الله الملك الحق المبين" class="txt">
+      <button class="btn wide" data-act="saveDhikr">إضافة</button>
+      ${cl.length ? `<h4 class="pick">أذكاري</h4>${cl.map((x) => `<div class="srow"><span>${esc(x.text)}</span><button class="icon-btn" data-act="delDhikr" data-id="${esc(x.id)}" aria-label="حذف">🗑</button></div>`).join('')}` : ''}`, 'addDhikr');
   }
 
   function renderJourney() {
@@ -409,41 +487,6 @@
       <p class="muted">هل صمت هذا اليوم؟</p>
       <div class="answers">${btn('fast', 'نعم، صمت ✅')}${btn('no', 'لا')}${btn('excuse', 'كان لدي عذر قوي')}</div>
       <button class="btn ghost wide" data-act="closeSheet">إغلاق</button>`, 'day');
-  }
-
-  function openCounter(id) {
-    const d = DHIKR.find((x) => x.id === id);
-    const c = wirdToday()[id] || 0;
-    openSheet(`<div class="counter">
-      <h3>${d.label.replace(/^100 /, '')}</h3><p class="phrase">${d.phrase}</p>
-      <div class="ring" id="ring"><button class="tap" data-act="tap" data-id="${id}" aria-label="عدّ"><span id="cnt">${c}</span><small>اضغط للعدّ</small></button></div>
-      <p class="muted center" id="cdone"></p>
-      <div class="row3"><button class="btn ghost" data-act="undoCount" data-id="${id}">تراجع −1</button><button class="btn ghost" data-act="resetCount" data-id="${id}">تصفير</button><button class="btn" data-act="closeSheet">تم</button></div>
-    </div>`, 'counter');
-    updateCounterUi(id);
-  }
-
-  // The counter never stops: the goal (100) is just a milestone, counting continues after it.
-  function updateCounterUi(id) {
-    const d = DHIKR.find((x) => x.id === id);
-    const c = wirdToday()[id] || 0;
-    const ring = $('#ring');
-    if (!ring) return;
-    $('#cnt').textContent = c;
-    ring.style.setProperty('--p', Math.min(100, (c / d.target) * 100));
-    $('#cdone').textContent = c >= d.target
-      ? `ما شاء الله، بلغت ${d.target} ✅ — تابع العدّ إن شئت`
-      : `الهدف ${d.target} — باقي ${d.target - c}`;
-  }
-
-  function tap(id) {
-    const d = DHIKR.find((x) => x.id === id);
-    const w = wirdToday();
-    w[id] = (w[id] || 0) + 1;
-    save();
-    updateCounterUi(id);
-    const c = w[id];
-    if (navigator.vibrate) navigator.vibrate(c % d.target === 0 ? [80, 50, 80] : c % 33 === 0 ? [30, 30, 30] : 8);
   }
 
   // ---- settings
@@ -574,15 +617,26 @@
       case 'vote': vote(d.day, d.st); break;
       case 'voteClose': S.history[d.day] = d.st; S.pending[d.day] = d.st; save(); closeSheet(); flushVotes(); break;
       case 'openDay': openDay(d.id); break;
-      case 'toggleWird': {
-        const w = wirdToday(); const x = DHIKR.find((k) => k.id === d.id);
-        w[d.id] = (w[d.id] || 0) >= x.target ? 0 : x.target;
-        save(); renderWird(); break;
+      case 'tapMain': tapMain(); break;
+      case 'undoMain': { const w = wirdToday(); const id = curDhikr().id; w[id] = Math.max(0, (w[id] || 0) - 1); save(); renderWird(); break; }
+      case 'resetMain': { wirdToday()[curDhikr().id] = 0; save(); renderWird(); break; }
+      case 'pickDhikr': S.dhikr = d.id; save(); renderWird(); break;
+      case 'moreDhikr': showAllDhikr = true; renderWird(); break;
+      case 'lessDhikr': showAllDhikr = false; renderWird(); break;
+      case 'toggleQuran': { const w = wirdToday(); w.quran = w.quran ? 0 : 1; save(); renderWird(); break; }
+      case 'addDhikr': addDhikrSheet(); break;
+      case 'saveDhikr': {
+        const input = $('#newDhikr'); const text = (input.value || '').trim().slice(0, 80);
+        if (!text) { toast('اكتب الذكر أولًا'); break; }
+        if (customList().length >= 12) { toast('وصلت للحد الأقصى من الأذكار الخاصة'); break; }
+        const id = 'c' + Date.now().toString(36);
+        S.custom = [...customList(), { id, text }]; S.dhikr = id; save(); showAllDhikr = true; closeSheet(); break;
       }
-      case 'openCounter': openCounter(d.id); break;
-      case 'tap': tap(d.id); break;
-      case 'resetCount': { wirdToday()[d.id] = 0; save(); updateCounterUi(d.id); break; }
-      case 'undoCount': { const w = wirdToday(); w[d.id] = Math.max(0, (w[d.id] || 0) - 1); save(); updateCounterUi(d.id); break; }
+      case 'delDhikr': {
+        S.custom = customList().filter((x) => x.id !== d.id);
+        if (S.dhikr === d.id) S.dhikr = 'subhan';
+        save(); addDhikrSheet(); break;
+      }
       case 'closeSheet': closeSheet(); break;
       case 'settingsOk': closeSheet(); toast('تم الحفظ ✅'); break;
       case 'settings': openSettings(); break;
