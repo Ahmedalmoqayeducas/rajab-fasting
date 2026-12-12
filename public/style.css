@@ -42,8 +42,9 @@ h1, h2, h3, h4, p { margin: 0; }
 .brand p { font-size: 13px; color: var(--muted); }
 .icon-btn { width: 44px; height: 44px; border-radius: 50%; font-size: 20px; background: var(--card); box-shadow: var(--shadow); }
 
-main { max-width: 560px; margin: 0 auto; padding: 8px 16px 40px; display: grid; gap: 14px; }
-.card { background: var(--card); border-radius: 22px; padding: 18px; box-shadow: var(--shadow); }
+main { max-width: 560px; margin: 0 auto; padding: 8px 16px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.card { background: var(--card); border-radius: 22px; padding: 18px; box-shadow: var(--shadow); min-width: 0; }
+html, body { overflow-x: hidden; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
 .card h3 { font-size: 19px; }
 .muted { color: var(--muted); font-size: 15px; }
@@ -121,14 +122,14 @@ main { max-width: 560px; margin: 0 auto; padding: 8px 16px 40px; display: grid; 
 .d.open { border: 2px dashed var(--grey); width: 10px; height: 10px; }
 
 /* chart */
-.bars { display: flex; gap: 5px; align-items: stretch; height: 170px; }
+.bars { display: flex; gap: 4px; align-items: stretch; height: 170px; }
 .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .bn { font-size: 12px; font-weight: 700; height: 18px; font-variant-numeric: tabular-nums; }
 .bt { flex: 1; width: 100%; display: flex; align-items: flex-end; }
 .bf { width: 100%; background: var(--green-2); border-radius: 6px 6px 2px 2px; opacity: .75; min-height: 2px; transition: height .5s; }
 .bar-col.today .bf { background: var(--gold); opacity: 1; }
 .bar-col.future .bf { background: var(--line); opacity: 1; }
-.bl { font-size: 10px; color: var(--muted); margin-top: 4px; direction: ltr; white-space: nowrap; }
+.bl { font-size: 10px; color: var(--muted); margin-top: 4px; direction: ltr; white-space: nowrap; width: 0; text-align: center; overflow: visible; display: flex; justify-content: center; }
 .foot { text-align: center; color: var(--muted); font-size: 13px; padding: 6px 12px; }
 
 /* buttons */

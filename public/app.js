@@ -286,12 +286,16 @@
     const eff = effDays();
     const max = Math.max(1, ...eff.map((d) => stats[d.id] || 0));
     let h = `<div class="card-head"><h3>عدد الصائمين كل يوم</h3></div><div class="bars">`;
+    let prevMonth = '';
     for (const d of eff) {
       const n = stats[d.id] || 0;
       const cls = d.local === t ? 'today' : d.local > t ? 'future' : '';
       const hgt = Math.max(n ? 6 : 2, Math.round((n / max) * 100));
+      const month = d.local.slice(5, 7);
+      const label = month !== prevMonth ? ddmm(d.local) : d.local.slice(8, 10); // full date only when the month changes
+      prevMonth = month;
       h += `<div class="bar-col ${cls}"><span class="bn">${d.local > t ? '' : n}</span>
-        <div class="bt"><div class="bf" style="height:${hgt}%"></div></div><span class="bl">${ddmm(d.local)}</span></div>`;
+        <div class="bt"><div class="bf" style="height:${hgt}%"></div></div><span class="bl">${label}</span></div>`;
     }
     h += '</div>';
     $('#chart').innerHTML = h;
