@@ -382,6 +382,7 @@
     const c = w[d.id];
     $('#cnt').textContent = c;
     $('#dTotal').textContent = adhkarTotal();
+    scheduleAdhkarSync();
     updateRing();
     const chip = $(`.dchip[data-id="${d.id}"]`);
     if (chip) chip.outerHTML = chipHtml(d);
@@ -395,6 +396,61 @@
       <input type="text" id="newDhikr" maxlength="80" placeholder="مثال: لا إله إلا الله الملك الحق المبين" class="txt">
       <button class="btn wide" data-act="saveDhikr">إضافة</button>
       ${cl.length ? `<h4 class="pick">أذكاري</h4>${cl.map((x) => `<div class="srow"><span>${esc(x.text)}</span><button class="icon-btn" data-act="delDhikr" data-id="${esc(x.id)}" aria-label="حذف">🗑</button></div>`).join('')}` : ''}`, 'addDhikr');
+  }
+
+  // ---- anonymous adhkar leaderboard ----------------------------------------------------------
+  let boardScope = 'today';
+  let board = null;
+  try { board = JSON.parse(localStorage.getItem('rajab.board') || 'null'); } catch { board = null; }
+  const num = (n) => Number(n || 0).toLocaleString('en');
+  const dayTotal = (date) => Object.entries(S.wird[date] || {}).reduce((n, [k, v]) => (k === 'quran' ? n : n + (+v || 0)), 0);
+
+  let adhkarTimer;
+  const scheduleAdhkarSync = () => { clearTimeout(adhkarTimer); adhkarTimer = setTimeout(syncAdhkar, 4000); };
+
+  // Send each recent day's total (absolute number, so retrying is always safe)
+  async function syncAdhkar() {
+    S.synced ||= {};
+    const t = todayStr();
+    for (let i = 0; i <= 4; i++) {
+      const d = addDays(t, -i), tot = dayTotal(d);
+      if (tot === (S.synced[d] || 0)) continue;
+      try { await api('/api/adhkar', { deviceId: S.deviceId, date: d, total: tot }); S.synced[d] = tot; save(); }
+      catch (e) { if (e.status === 400) { S.synced[d] = tot; save(); } else break; } // offline: try again later
+    }
+    loadBoard();
+  }
+
+  async function loadBoard() {
+    try {
+      board = await api('/api/board', { deviceId: S.deviceId, date: todayStr() });
+      localStorage.setItem('rajab.board', JSON.stringify(board));
+    } catch { /* offline: keep the last numbers */ }
+    renderBoard();
+  }
+
+  function renderBoard() {
+    const el = $('#board');
+    if (!el) return;
+    const b = board && board[boardScope];
+    let h = `<div class="card-head"><h3>لوحة الأذكار 📊</h3></div>
+      <div class="seg"><button data-act="boardScope" data-s="today" class="${boardScope === 'today' ? 'on' : ''}">اليوم</button><button data-act="boardScope" data-s="month" class="${boardScope === 'month' ? 'on' : ''}">رجب كله</button></div>`;
+    if (!b) {
+      h += '<p class="muted center">جاري التحميل…</p>';
+    } else {
+      const mine = boardScope === 'today' ? dayTotal(todayStr()) : Math.max(b.mine, Object.keys(S.wird).reduce((n, d) => n + dayTotal(d), 0));
+      if (b.rank) {
+        h += `<div class="rank"><span>ترتيبك</span><b>${num(b.rank)}</b><span>من ${num(b.participants)} مشارك</span></div>`;
+      } else {
+        h += `<p class="muted center">ابدأ العدّ ليظهر ترتيبك بين ${num(b.participants)} مشارك.</p>`;
+      }
+      const pct = b.top > 0 ? Math.min(100, Math.round((Math.max(b.mine, 0) / b.top) * 100)) : 0;
+      h += `<div class="brow"><span>👑 أعلى مشارك</span><b>${num(b.top)} ذكر</b></div>
+        <div class="brow"><span>أنت</span><b>${num(b.mine)} ذكر</b></div>
+        <i class="cmp"><u style="width:${pct}%"></u></i>`;
+    }
+    h += '<p class="muted small center">الترتيب مجهول بالكامل، بدون أسماء. اجعل عملك خالصًا لله، والترتيب للتحفيز فقط.</p>';
+    el.innerHTML = h;
   }
 
   function renderJourney() {
@@ -447,6 +503,7 @@
   function render() {
     renderHero();
     renderWird();
+    renderBoard();
     renderJourney();
     renderChart();
   }
@@ -524,7 +581,7 @@
         <button class="btn ghost wide" data-act="useLocation">📍 استخدم موقعي</button>
         <p class="muted" id="cityNow">${cityLine()}</p>
       </div>
-      <p class="muted small">يُرسل للخادم فقط: رقم عشوائي مجهول، موقع تقريبي (بدقة نحو 1 كم) لحساب الأوقات، وتفضيلات الإشعارات. لا أسماء ولا حسابات.</p>
+      <p class="muted small">يُرسل للخادم فقط: رقم عشوائي مجهول، موقع تقريبي (بدقة نحو 1 كم) لحساب الأوقات، وتفضيلات الإشعارات، ومجموع أذكارك اليومي لعرض الترتيب. لا أسماء ولا حسابات.</p>
       <button class="btn wide" data-act="settingsOk">موافق</button>`, 'settings');
   }
 
@@ -618,8 +675,9 @@
       case 'voteClose': S.history[d.day] = d.st; S.pending[d.day] = d.st; save(); closeSheet(); flushVotes(); break;
       case 'openDay': openDay(d.id); break;
       case 'tapMain': tapMain(); break;
-      case 'undoMain': { const w = wirdToday(); const id = curDhikr().id; w[id] = Math.max(0, (w[id] || 0) - 1); save(); renderWird(); break; }
-      case 'resetMain': { wirdToday()[curDhikr().id] = 0; save(); renderWird(); break; }
+      case 'undoMain': { const w = wirdToday(); const id = curDhikr().id; w[id] = Math.max(0, (w[id] || 0) - 1); save(); renderWird(); scheduleAdhkarSync(); break; }
+      case 'resetMain': { wirdToday()[curDhikr().id] = 0; save(); renderWird(); scheduleAdhkarSync(); break; }
+      case 'boardScope': boardScope = d.s; renderBoard(); break;
       case 'pickDhikr': S.dhikr = d.id; save(); renderWird(); break;
       case 'moreDhikr': showAllDhikr = true; renderWird(); break;
       case 'lessDhikr': showAllDhikr = false; renderWird(); break;
@@ -709,6 +767,7 @@
     loadStats();
     flushVotes();
     ensureTimes();
+    syncAdhkar();
     setInterval(() => { if (document.visibilityState === 'visible') updateCountdown(); }, 1000);
 
     // keep notification state honest
@@ -722,10 +781,10 @@
     if (location.search) history.replaceState(null, '', location.pathname);
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') { ensureTimes(); if (sheet.hidden) render(); loadStats(); flushVotes(); }
+      if (document.visibilityState === 'visible') { ensureTimes(); if (sheet.hidden) render(); loadStats(); flushVotes(); syncAdhkar(); }
     });
-    addEventListener('online', () => { loadStats(); flushVotes(); syncDevice(); });
-    setInterval(() => { if (document.visibilityState === 'visible') loadStats(); }, 30000);
+    addEventListener('online', () => { loadStats(); flushVotes(); syncDevice(); syncAdhkar(); });
+    setInterval(() => { if (document.visibilityState === 'visible') { loadStats(); loadBoard(); } }, 30000);
   }
   start();
 })();

@@ -211,3 +211,17 @@ select { width: 100%; }
 .quranrow.done .check { background: var(--green-2); border-color: var(--green-2); }
 .quranrow b { font-weight: 600; font-size: 16px; }
 .txt { width: 100%; background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-height: 48px; margin: 6px 0 4px; }
+
+/* adhkar leaderboard */
+.seg { display: flex; background: var(--soft); border-radius: 12px; padding: 4px; gap: 4px; margin: 4px 0 12px; }
+.seg button { flex: 1; min-height: 40px; border-radius: 9px; font-size: 15px; color: var(--muted); }
+.seg button.on { background: var(--card); color: var(--green-2); font-weight: 700; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+.rank { display: flex; align-items: baseline; justify-content: center; gap: 10px; margin: 6px 0 12px; flex-wrap: wrap; }
+.rank b { font-size: 46px; line-height: 1; color: var(--green-2); font-variant-numeric: tabular-nums; }
+.rank span { color: var(--muted); font-size: 16px; }
+.brow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 16px; }
+.brow b { font-variant-numeric: tabular-nums; }
+.cmp { display: block; height: 10px; border-radius: 99px; background: var(--soft); overflow: hidden; margin: 6px 0 4px; }
+.cmp u { display: block; height: 100%; background: var(--green-2); border-radius: 99px; text-decoration: none; transition: width .3s; }
+.muted.center, p.center { text-align: center; }
+.muted.small { font-size: 13px; margin-top: 10px; }

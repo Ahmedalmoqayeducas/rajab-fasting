@@ -70,6 +70,28 @@ function clientIp(req) {
   return req.socket.remoteAddress || '?';
 }
 
+// ---- anonymous adhkar leaderboard ---------------------------------------------------
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const dayShift = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+let boardCache = { t: 0 };
+function boards() {
+  if (Date.now() - boardCache.t < 5000) return boardCache;
+  const perDate = {}, month = new Map();
+  for (const [date, m] of Object.entries(store.adhkar)) {
+    perDate[date] = Object.values(m).filter((v) => v > 0).sort((a, b) => b - a);
+    for (const [id, v] of Object.entries(m)) month.set(id, (month.get(id) || 0) + v);
+  }
+  boardCache = { t: Date.now(), perDate, month, monthSorted: [...month.values()].sort((a, b) => b - a) };
+  return boardCache;
+}
+function standing(sorted, mine) {
+  const participants = sorted.length;
+  const top = participants ? sorted[0] : 0;
+  let rank = null;
+  if (mine > 0) { rank = 1; for (const v of sorted) { if (v > mine) rank++; else break; } }
+  return { rank, participants, top, mine };
+}
+
 // ---- API ---------------------------------------------------------------------
 function json(res, code, obj, extra) {
   const body = JSON.stringify(obj);
@@ -90,7 +112,7 @@ const lastTest = new Map();
 
 async function handleApi(req, res, url) {
   const ip = clientIp(req);
-  if (limited(ip, req.method === 'POST' ? 40 : 120)) return json(res, 429, { error: 'rate' });
+  if (limited(ip, req.method === 'POST' ? 120 : 120)) return json(res, 429, { error: 'rate' });
 
   if (req.method === 'GET' && url.pathname === '/api/config') return json(res, 200, { vapidPublicKey: vapid.publicKey });
 
@@ -113,6 +135,24 @@ async function handleApi(req, res, url) {
     if (b.day > limit) return json(res, 400, { error: 'future' });
     store.vote(b.day, b.deviceId, s);
     return json(res, 200, { ok: true, count: store.counts[b.day] || 0 });
+  }
+
+  if (url.pathname === '/api/adhkar') {
+    const total = b.total;
+    if (typeof b.date !== 'string' || !DATE_RE.test(b.date) || b.date < '2026-12-01' || b.date > dayShift(2) || b.date < dayShift(-8)) return json(res, 400, { error: 'date' });
+    if (!Number.isInteger(total) || total < 0 || total > 200000) return json(res, 400, { error: 'total' });
+    store.setAdhkar(b.date, b.deviceId, total);
+    boardCache.t = 0;
+    return json(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/board') {
+    if (typeof b.date !== 'string' || !DATE_RE.test(b.date) || b.date < '2026-12-01' || b.date > dayShift(2)) return json(res, 400, { error: 'date' });
+    const bd = boards();
+    const mineToday = (store.adhkar[b.date] && store.adhkar[b.date][b.deviceId]) || 0;
+    let mineMonth = 0;
+    for (const m of Object.values(store.adhkar)) mineMonth += m[b.deviceId] || 0;
+    return json(res, 200, { today: standing(bd.perDate[b.date] || [], mineToday), month: standing(bd.monthSorted, mineMonth) });
   }
 
   if (url.pathname === '/api/times') {
