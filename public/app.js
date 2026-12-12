@@ -437,23 +437,29 @@
     const el = $('#board');
     if (!el) return;
     const b = board && board[boardScope];
+    const word = boardScope === 'today' ? 'اليوم' : 'في رجب';
     let h = `<div class="card-head"><h3>لوحة الأذكار 📊</h3></div>
       <div class="seg"><button data-act="boardScope" data-s="today" class="${boardScope === 'today' ? 'on' : ''}">اليوم</button><button data-act="boardScope" data-s="month" class="${boardScope === 'month' ? 'on' : ''}">رجب كله</button></div>`;
     if (!b) {
       h += '<p class="muted center">جاري التحميل…</p>';
     } else {
       const mine = boardScope === 'today' ? dayTotal(todayStr()) : Math.max(b.mine, monthTotal());
+      const top = Math.max(b.top, mine);
+      const lead = b.rank === 1 && mine >= b.top;
       if (b.rank) {
-        h += `<div class="rank"><span>ترتيبك</span><b>${num(b.rank)}</b><span>من ${num(b.participants)} مشارك</span></div>`;
+        h += `<div class="rank ${lead ? 'lead' : ''}"><span class="rl">ترتيبك ${word}</span><b>${num(b.rank)}</b>${lead ? '<span class="rl">أنت في المقدمة 👑</span>' : ''}</div>`;
       } else {
-        h += `<p class="muted center">ابدأ العدّ ليظهر ترتيبك بين ${num(b.participants)} مشارك.</p>`;
+        h += `<p class="muted center">ابدأ العدّ ليظهر ترتيبك.</p>`;
       }
-      const pct = b.top > 0 ? Math.min(100, Math.round((Math.max(b.mine, 0) / b.top) * 100)) : 0;
-      h += `<div class="brow"><span>👑 أعلى مشارك</span><b>${num(b.top)} ذكر</b></div>
-        <div class="brow"><span>أنت</span><b>${num(b.mine)} ذكر</b></div>
+      const pct = top > 0 ? Math.min(100, Math.round((mine / top) * 100)) : 0;
+      h += `<div class="tiles">
+          <div class="tile me"><small>أذكارك</small><b>${num(mine)}</b></div>
+          <div class="tile"><small>👑 الأعلى</small><b>${num(top)}</b></div>
+        </div>
         <i class="cmp"><u style="width:${pct}%"></u></i>`;
+      if (b.rank && !lead && top > mine) h += `<p class="gap">باقي ${num(top - mine)} ذكر للّحاق بالأول</p>`;
     }
-    h += '<p class="muted small center">الترتيب مجهول بالكامل، بدون أسماء. اجعل عملك خالصًا لله، والترتيب للتحفيز فقط.</p>';
+    h += '<p class="muted small center">الترتيب مجهول بدون أسماء، وللتحفيز فقط. اجعل عملك خالصًا لله.</p>';
     el.innerHTML = h;
   }
 

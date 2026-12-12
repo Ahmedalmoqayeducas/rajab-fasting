@@ -225,3 +225,15 @@ select { width: 100%; }
 .cmp u { display: block; height: 100%; background: var(--green-2); border-radius: 99px; text-decoration: none; transition: width .3s; }
 .muted.center, p.center { text-align: center; }
 .muted.small { font-size: 13px; margin-top: 10px; }
+
+/* leaderboard v2 */
+.rank { flex-direction: column; align-items: center; gap: 2px; margin: 4px 0 14px; }
+.rank .rl { font-size: 16px; color: var(--muted); }
+.rank b { font-size: 56px; }
+.rank.lead b { color: var(--gold, #b8902f); }
+.tiles { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin: 6px 0 12px; }
+.tile { background: var(--soft); border-radius: 14px; padding: 12px 10px; text-align: center; }
+.tile.me { background: #e3f1ec; }
+.tile small { display: block; color: var(--muted); font-size: 14px; margin-bottom: 2px; }
+.tile b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.gap { text-align: center; margin: 4px 0 0; font-size: 15px; color: var(--green-2); font-weight: 600; }
