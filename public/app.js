@@ -400,9 +400,14 @@
       <div class="group"><h4>المدينة (لأوقات السحور والإفطار)</h4>
         <select data-set="city">${cityOptions()}</select>
         <button class="btn ghost wide" data-act="useLocation">📍 استخدم موقعي</button>
+        <p class="muted" id="cityNow">${cityLine()}</p>
       </div>
-      <p class="muted small">يُرسل للخادم فقط: رقم عشوائي مجهول، موقع تقريبي (بدقة نحو 1 كم) لحساب الأوقات، وتفضيلات الإشعارات. لا أسماء ولا حسابات.</p>`, 'settings');
+      <p class="muted small">يُرسل للخادم فقط: رقم عشوائي مجهول، موقع تقريبي (بدقة نحو 1 كم) لحساب الأوقات، وتفضيلات الإشعارات. لا أسماء ولا حسابات.</p>
+      <button class="btn wide" data-act="settingsOk">موافق</button>`, 'settings');
   }
+
+  const cityLine = () => (S.loc ? `المدينة الحالية: ${esc(S.loc.label)} ✓` : 'لم تُحدَّد المدينة بعد');
+  function updateCityLine() { const el = $('#cityNow'); if (el) el.textContent = S.loc ? `المدينة الحالية: ${S.loc.label} ✓` : 'لم تُحدَّد المدينة بعد'; }
 
   // ---- onboarding
   function installBlock() {
@@ -428,6 +433,8 @@
         <button class="btn wide" data-act="useLocation" data-next="3">استخدم موقعي</button>
         <p class="muted center">أو اختر مدينتك</p>
         <select data-set="city" data-next="3">${cityOptions()}</select>
+        ${S.loc ? `<p class="ok">المدينة: ${esc(S.loc.label)} ✓</p>` : ''}
+        <button class="btn wide" data-act="onboard" data-step="3" ${S.loc ? '' : 'disabled'}>موافق</button>
         <button class="link" data-act="onboard" data-step="3">تخطّي الآن</button></div>`, 'onb');
     } else {
       let body;
@@ -461,7 +468,7 @@
     if (!navigator.geolocation) { toast('المتصفح لا يدعم تحديد الموقع، اختر مدينتك'); return; }
     toast('جاري تحديد الموقع…');
     navigator.geolocation.getCurrentPosition(
-      (p) => { setLocation({ lat: p.coords.latitude, lon: p.coords.longitude, label: 'موقعي الحالي' }); toast('تم تحديد موقعك ✅'); if (next) onboard(+next); else openSettings(); },
+      (p) => { setLocation({ lat: p.coords.latitude, lon: p.coords.longitude, label: 'موقعي الحالي' }); toast('تم تحديد موقعك ✅'); if (next) onboard(2); else { updateCityLine(); const sel = $('[data-set="city"]'); if (sel) sel.innerHTML = cityOptions(); } },
       () => toast('تعذّر تحديد الموقع، اختر مدينتك من القائمة'),
       { enableHighAccuracy: false, timeout: 15000, maximumAge: 3600000 }
     );
@@ -497,6 +504,7 @@
       case 'tap': tap(d.id); break;
       case 'resetCount': { wirdToday()[d.id] = 0; save(); openCounter(d.id); break; }
       case 'closeSheet': closeSheet(); break;
+      case 'settingsOk': closeSheet(); toast('تم الحفظ ✅'); break;
       case 'settings': openSettings(); break;
       case 'onboard': onboard(+d.step); break;
       case 'finishOnboard': finishOnboard(); break;
@@ -533,7 +541,8 @@
         const c = CITIES[+el.value];
         setLocation({ lat: c[1], lon: c[2], label: c[0] });
         toast(`المدينة: ${c[0]}`);
-        if (el.dataset.next) onboard(+el.dataset.next);
+        if (el.dataset.next) onboard(2); // stay on this step and show the "موافق" button
+        else updateCityLine();
       }
     }
   });
