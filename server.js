@@ -139,7 +139,7 @@ async function handleApi(req, res, url) {
 
   if (url.pathname === '/api/adhkar') {
     const total = b.total;
-    if (typeof b.date !== 'string' || !DATE_RE.test(b.date) || b.date < '2026-12-01' || b.date > dayShift(2) || b.date < dayShift(-8)) return json(res, 400, { error: 'date' });
+    if (typeof b.date !== 'string' || !DATE_RE.test(b.date) || b.date < '2026-12-01' || b.date > dayShift(2)) return json(res, 400, { error: 'date' });
     if (!Number.isInteger(total) || total < 0 || total > 200000) return json(res, 400, { error: 'total' });
     store.setAdhkar(b.date, b.deviceId, total);
     boardCache.t = 0;

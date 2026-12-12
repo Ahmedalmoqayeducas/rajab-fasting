@@ -341,7 +341,7 @@
   function renderWird() {
     const d = curDhikr();
     const c = countOf(d.id);
-    let h = `<div class="card-head"><h3>الأذكار</h3><span class="muted">مجموع اليوم: <b id="dTotal">${adhkarTotal()}</b></span></div>`;
+    let h = `<div class="card-head"><h3>الأذكار</h3><span class="muted">اليوم: <b id="dTotal">${adhkarTotal()}</b> · رجب: <b id="mTotal">${num(monthTotal())}</b></span></div>`;
     h += `<p class="dtext ${d.text.length > 38 ? 'long' : ''}" id="dText">${esc(d.text)}</p>
       <div class="ring" id="ring"><button class="tap" data-act="tapMain" aria-label="عدّ"><span id="cnt">${c}</span><small>اضغط للعدّ</small></button></div>
       <div class="row2 slim"><button class="btn ghost" data-act="undoMain">تراجع −1</button><button class="btn ghost" data-act="resetMain">تصفير</button></div>
@@ -382,6 +382,7 @@
     const c = w[d.id];
     $('#cnt').textContent = c;
     $('#dTotal').textContent = adhkarTotal();
+    $('#mTotal').textContent = num(monthTotal());
     scheduleAdhkarSync();
     updateRing();
     const chip = $(`.dchip[data-id="${d.id}"]`);
@@ -399,10 +400,11 @@
   }
 
   // ---- anonymous adhkar leaderboard ----------------------------------------------------------
-  let boardScope = 'today';
+  let boardScope = 'month';
   let board = null;
   try { board = JSON.parse(localStorage.getItem('rajab.board') || 'null'); } catch { board = null; }
   const num = (n) => Number(n || 0).toLocaleString('en');
+  function monthTotal() { return Object.keys(S.wird).reduce((n, d) => n + dayTotal(d), 0); }
   const dayTotal = (date) => Object.entries(S.wird[date] || {}).reduce((n, [k, v]) => (k === 'quran' ? n : n + (+v || 0)), 0);
 
   let adhkarTimer;
@@ -412,8 +414,9 @@
   async function syncAdhkar() {
     S.synced ||= {};
     const t = todayStr();
-    for (let i = 0; i <= 4; i++) {
-      const d = addDays(t, -i), tot = dayTotal(d);
+    const days = [...new Set([...Object.keys(S.wird), ...Object.keys(S.synced)])].filter((d) => d <= t && d >= '2026-12-01').sort().reverse();
+    for (const d of days) {
+      const tot = dayTotal(d);
       if (tot === (S.synced[d] || 0)) continue;
       try { await api('/api/adhkar', { deviceId: S.deviceId, date: d, total: tot }); S.synced[d] = tot; save(); }
       catch (e) { if (e.status === 400) { S.synced[d] = tot; save(); } else break; } // offline: try again later
@@ -438,7 +441,7 @@
     if (!b) {
       h += '<p class="muted center">جاري التحميل…</p>';
     } else {
-      const mine = boardScope === 'today' ? dayTotal(todayStr()) : Math.max(b.mine, Object.keys(S.wird).reduce((n, d) => n + dayTotal(d), 0));
+      const mine = boardScope === 'today' ? dayTotal(todayStr()) : Math.max(b.mine, monthTotal());
       if (b.rank) {
         h += `<div class="rank"><span>ترتيبك</span><b>${num(b.rank)}</b><span>من ${num(b.participants)} مشارك</span></div>`;
       } else {
